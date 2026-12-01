@@ -113,3 +113,9 @@
 "Navegador" = "Browser";
 "Reativar o som da aba" = "Unmute the tab";
 "Silenciar a aba" = "Mute the tab";
+
+"Saída padrão" = "Default output";
+"Saída de %@" = "Output for %@";
+"%@ (desconectado)" = "%@ (disconnected)";
+"Escolher onde %@ toca" = "Choose where %@ plays";
+"%@ está desconectado: %@ toca na saída padrão até ele voltar" = "%@ is disconnected: %@ plays on the default output until it’s back";

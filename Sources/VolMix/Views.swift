@@ -498,12 +498,14 @@ struct AppRow: View {
                     }
                 }
                 Spacer()
+                RouteMenu(app: app)
                 (muted ? Text("Mudo") : Text(verbatim: "\(Int((gain * 100).rounded()))%"))
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(muted ? Color.red : Color.secondary)
                     .onTapGesture(count: 2) { model.setGain(1, for: app.id) }
                     .help("Clique duas vezes para voltar a 100%")
             }
+            RouteCaption(app: app)
             HStack(spacing: 8) {
                 Button {
                     model.toggleMute(app.id)
@@ -531,6 +533,76 @@ struct AppRow: View {
                     .padding(.leading, Metrics.iconWidth + 8)
                     .padding(.top, 4)
             }
+        }
+    }
+}
+
+/// Onde este app toca: a saída padrão do Mac ou um dispositivo só dele
+/// (por exemplo, uma chamada no fone e outra no alto-falante).
+struct RouteMenu: View {
+    let app: MixerModel.AppEntry
+    @EnvironmentObject var model: MixerModel
+
+    var body: some View {
+        let route = model.route(for: app.id)
+        let outputs = model.routableOutputs
+        let connected = route.map { r in outputs.contains { $0.uid == r.uid } } ?? true
+
+        Menu {
+            Picker("Saída de \(app.name)", selection: Binding(
+                get: { route?.uid ?? "" },
+                set: { uid in
+                    if uid.isEmpty {
+                        model.setRoute(nil, for: app.id)
+                    } else if let chosen = outputs.first(where: { $0.uid == uid }) {
+                        model.setRoute(chosen, for: app.id)
+                    }
+                })) {
+                Text("Saída padrão").tag("")
+                Divider()
+                ForEach(outputs, id: \.uid) { Text($0.name).tag($0.uid) }
+                if let route, !connected {
+                    Text("\(route.name) (desconectado)").tag(route.uid)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            // Só o ícone: o nome do dispositivo vai numa linha própria (RouteCaption), para não espremer o nome do app.
+            Image(systemName: route == nil ? "hifispeaker" : "hifispeaker.fill")
+                .font(.caption)
+                .foregroundStyle(route == nil ? Color.secondary : (connected ? Color.accentColor : Color.orange))
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(route != nil && !connected
+              ? String(localized: "\(route?.name ?? "") está desconectado: \(app.name) toca na saída padrão até ele voltar")
+              : String(localized: "Escolher onde \(app.name) toca"))
+        .accessibilityLabel("Saída de \(app.name)")
+    }
+}
+
+/// Linha "toca em …" de um app com saída própria.
+struct RouteCaption: View {
+    let app: MixerModel.AppEntry
+    @EnvironmentObject var model: MixerModel
+
+    var body: some View {
+        if let route = model.route(for: app.id) {
+            let connected = model.routableOutputs.contains { $0.uid == route.uid }
+            Label {
+                Text(connected ? route.name : String(localized: "\(route.name) (desconectado)"))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } icon: {
+                Image(systemName: "arrow.turn.down.right")
+            }
+            .font(.caption)
+            .foregroundStyle(connected ? Color.accentColor : Color.orange)
+            .padding(.leading, Metrics.iconWidth + 8)
         }
     }
 }

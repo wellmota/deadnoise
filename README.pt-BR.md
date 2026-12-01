@@ -40,6 +40,7 @@ Gravar chamadas pode exigir o consentimento dos participantes, conforme a lei do
 ## Recursos
 
 - **Volume por app** (0–150%) e mudo por app.
+- **Saída por app**: um app no fone e outro no alto-falante (duas chamadas ao mesmo tempo, cada uma num dispositivo).
 - **Cancelar meu ruído**: o DeadNoise lê o seu microfone, remove o ruído com o isolamento de voz da Apple
   (`AUSoundIsolation`, no aparelho) e entrega o resultado no microfone virtual **DeadNoise Microphone**.
   No app da chamada, escolha esse microfone. Só processa enquanto algum app está usando o microfone

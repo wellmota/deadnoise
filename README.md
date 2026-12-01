@@ -19,6 +19,7 @@ Runs on your Mac: no account, no subscription, no cloud.
 - **Kill my noise.** Keyboard, fan, dog: gone before your voice leaves your Mac. DeadNoise uses Apple's on-device
   voice isolation and delivers the result on a virtual microphone, **DeadNoise Microphone**. Pick it in your call app.
 - **Volume per app.** Turn the music down without turning the meeting down. Every app gets its own slider, from 0 to 150%.
+- **Output per app.** Send one app to your headphones and another to the speakers: two calls at once, each on its own device.
 - **Volume per tab** in Chrome, Edge, Brave, Arc and Vivaldi, with the bundled browser extension.
 - **Record & transcribe meetings.** Your mic ("Me") and the Mac's audio ("Others") on separate tracks, transcribed
   on your Mac (macOS 26). Can start automatically when a call app opens the microphone.
