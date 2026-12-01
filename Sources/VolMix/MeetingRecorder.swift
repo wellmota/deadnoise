@@ -137,7 +137,9 @@ private final class SystemCapture {
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
+            // Nunca `true`: com auto-início a gravação fica esperando alguém tocar e, enquanto espera,
+            // o Core Audio segura todo app que abre só o microfone (o app de chamada não entra na reunião).
+            kAudioAggregateDeviceTapAutoStartKey: false,
             kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
             kAudioAggregateDeviceTapListKey: [[
                 kAudioSubTapDriftCompensationKey: true,

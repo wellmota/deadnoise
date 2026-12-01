@@ -14,6 +14,11 @@ final class GainBox: @unchecked Sendable {
 /// aplica ganho e toca no dispositivo de saída atual.
 ///
 /// Fluxo: CATapDescription -> process tap -> aggregate device (saída real + tap) -> IOProc com ganho.
+///
+/// Sem auto-início (`kAudioAggregateDeviceTapAutoStartKey`): com ele, o agregado fica parado esperando
+/// o app tocar, e enquanto espera o Core Audio segura qualquer app tocado que abra *só o microfone*
+/// (o `AudioDeviceStart` dele não volta). É o que um app de chamada faz ao entrar numa reunião: o Zoom
+/// ficava em "conectando" até o tap sair. Quem cria o tap só o faz com o app já tocando (ver MixerModel).
 final class ProcessTap {
     let processObjectIDs: Set<AudioObjectID>
     let outputUID: String
@@ -65,7 +70,8 @@ final class ProcessTap {
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
+            // Nunca `true`: o auto-início trava o microfone do app tocado (ver o comentário da classe).
+            kAudioAggregateDeviceTapAutoStartKey: false,
             kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
             kAudioAggregateDeviceTapListKey: [[
                 kAudioSubTapDriftCompensationKey: true,

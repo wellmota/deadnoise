@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import Foundation
+import os
 import ServiceManagement
 
 @MainActor
@@ -132,6 +133,11 @@ final class MixerModel: ObservableObject {
 
         if entries != apps { apps = entries }
 
+        // Vigia os processos dos apps com volume ajustado: o tap entra assim que um deles começa a tocar.
+        let adjusted = groups.filter { gains[$0.key] != nil || muted.contains($0.key) }
+        watchIO(of: Set(adjusted.flatMap { $0.value.objects }))
+        pollFast(adjusted.contains { $0.value.capturing && !$0.value.playing })
+
         // Aplica ganhos salvos a apps que apareceram e remove taps de apps que sumiram.
         let present = Set(entries.map(\.id))
         for id in taps.keys where !present.contains(id) { destroyTap(id) }
@@ -158,20 +164,31 @@ final class MixerModel: ObservableObject {
 
     private func effectiveGain(_ id: String) -> Float { muted.contains(id) ? 0 : (gains[id] ?? 1) }
 
+    /// Quanto o tap fica de pé depois que o app para de tocar: pausas curtas não recriam nada.
+    private static let idleLinger: Duration = .seconds(10)
+
+    /// O tap só é necessário com volume diferente de 100% e o app tocando.
+    private func needsTap(_ id: String) -> Bool {
+        effectiveGain(id) != 1 && (apps.first { $0.id == id }?.isPlaying ?? false)
+    }
+
     private func sync(_ id: String) {
         guard let entry = apps.first(where: { $0.id == id }) else { return }
         let g = effectiveGain(id)
 
-        if g == 1 {
-            // Desfaz o tap com atraso para não recriar a cada passagem do slider por 100%.
+        // Só existe tap com o app tocando. Um tap de pé num app em silêncio mantinha a saída ligada à toa
+        // e, do jeito que era criado, impedia o app de abrir o microfone (ver ProcessTap).
+        if g == 1 || !entry.isPlaying {
+            taps[id]?.gain = g
+            // Desfaz com atraso para não recriar a cada passagem do slider por 100% nem a cada pausa.
             guard taps[id] != nil, pendingTeardown[id] == nil else { return }
+            let delay = g == 1 ? Duration.seconds(1.5) : Self.idleLinger
             pendingTeardown[id] = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1.5))
+                try? await Task.sleep(for: delay)
                 guard let self, !Task.isCancelled else { return }
                 self.pendingTeardown[id] = nil
-                if self.effectiveGain(id) == 1 { self.destroyTap(id) }
+                if !self.needsTap(id) { self.destroyTap(id) }
             }
-            taps[id]?.gain = 1
             return
         }
 
@@ -187,6 +204,7 @@ final class MixerModel: ObservableObject {
         do {
             taps[id] = try ProcessTap(processObjectIDs: entry.processObjectIDs, outputUID: outputUID, name: entry.name, gain: g)
             lastError = nil
+            Self.log.notice("tap criado: \(entry.name, privacy: .public)")
         } catch {
             lastError = String(localized: "\(error.localizedDescription). Verifique Ajustes > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema.")
         }
@@ -194,7 +212,50 @@ final class MixerModel: ObservableObject {
 
     private func destroyTap(_ id: String) {
         pendingTeardown.removeValue(forKey: id)?.cancel()
-        taps.removeValue(forKey: id)?.invalidate()
+        guard let tap = taps.removeValue(forKey: id) else { return }
+        tap.invalidate()
+        Self.log.notice("tap removido: \(id, privacy: .public)")
+    }
+
+    private static let log = Logger(subsystem: "com.wellingtonmota.volmix", category: "tap")
+
+    /// Processos vigiados e o bloco registrado em cada um (preciso para tirar o aviso depois).
+    private var watchedIO: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+
+    /// Avisa na hora em que um destes processos liga ou desliga o áudio, sem esperar o timer de 2 s:
+    /// como o tap só existe com o app tocando, cada instante de atraso é som no volume original.
+    /// O aviso é o de "tem áudio rodando" (`IsRunning`); os de saída e de entrada separados existem
+    /// como propriedade mas não avisam (conferido no macOS 26).
+    private func watchIO(of objects: Set<AudioObjectID>) {
+        var addr = CA.address(kAudioProcessPropertyIsRunning)
+        for (object, block) in watchedIO where !objects.contains(object) {
+            AudioObjectRemovePropertyListenerBlock(object, &addr, .main, block)
+            watchedIO[object] = nil
+        }
+        for object in objects where watchedIO[object] == nil {
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                Task { @MainActor in self?.refresh() }
+            }
+            if AudioObjectAddPropertyListenerBlock(object, &addr, .main, block) == noErr {
+                watchedIO[object] = block
+            }
+        }
+    }
+
+    /// Um app que já está com o microfone aberto e ainda não toca nada (entrando numa chamada) não gera
+    /// aviso quando começa a tocar, porque o áudio dele já estava "rodando". Enquanto durar esse estado,
+    /// confere várias vezes por segundo.
+    private var fastPoll: Task<Void, Never>?
+    private func pollFast(_ wanted: Bool) {
+        guard wanted != (fastPoll != nil) else { return }
+        fastPoll?.cancel()
+        fastPoll = !wanted ? nil : Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled else { return }
+                self.refresh()
+            }
+        }
     }
 
     // MARK: Dispositivos
