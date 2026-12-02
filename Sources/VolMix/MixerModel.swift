@@ -323,7 +323,34 @@ final class MixerModel: ObservableObject {
         meeting.virtualMic = virtualMic
         meeting.refreshMic(device: currentInputID)
         let present = Set(outputDevices.compactMap { CA.deviceUID($0.id).flatMap(BluetoothAudio.address(fromUID:)) })
-        bluetoothHeadsets = BluetoothAudio.pairedHeadsets(excluding: present)
+        refreshBluetoothHeadsets(present: present)
+    }
+
+    /// Fila só das consultas ao Bluetooth, que são bloqueantes.
+    private static let bluetoothQueue = DispatchQueue(label: "volmix.bluetooth", qos: .utility)
+    private var headsetLookupRunning = false
+    /// Pedido mais novo que chegou com uma consulta ainda em andamento.
+    private var pendingHeadsetPresent: Set<String>?
+
+    /// Lista os fones pareados fora da thread principal: com o Bluetooth do Mac fora do ar a consulta
+    /// pode levar minutos, e na thread principal isso segurava a abertura do app e o menu.
+    /// Uma consulta por vez; se chegar outro pedido no meio, só o mais novo roda depois.
+    private func refreshBluetoothHeadsets(present: Set<String>) {
+        guard !headsetLookupRunning else { pendingHeadsetPresent = present; return }
+        headsetLookupRunning = true
+        Self.bluetoothQueue.async { [weak self] in
+            let found = BluetoothAudio.pairedHeadsets(excluding: present)
+            Task { @MainActor in
+                guard let self else { return }
+                self.headsetLookupRunning = false
+                if let next = self.pendingHeadsetPresent {
+                    self.pendingHeadsetPresent = nil
+                    self.refreshBluetoothHeadsets(present: next)
+                } else {
+                    self.bluetoothHeadsets = found
+                }
+            }
+        }
     }
 
     /// Conecta um fone Bluetooth pareado e, quando ele aparecer no Core Audio, vira a saída padrão.
