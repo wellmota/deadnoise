@@ -569,14 +569,15 @@ struct RouteMenu: View {
             .labelsHidden()
         } label: {
             // Só o ícone: o nome do dispositivo vai numa linha própria (RouteCaption), para não espremer o nome do app.
+            // O tamanho do texto da linha e a setinha de menu deixam claro que é um controle.
             Image(systemName: route == nil ? "hifispeaker" : "hifispeaker.fill")
-                .font(.caption)
-                .foregroundStyle(route == nil ? Color.secondary : (connected ? Color.accentColor : Color.orange))
-                .frame(width: 18, height: 18)
+                .font(.body)
+                .foregroundStyle(route == nil ? Color.primary : (connected ? Color.accentColor : Color.orange))
+                .frame(width: 20, height: 20)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .fixedSize()
         .help(route != nil && !connected
               ? String(localized: "\(route?.name ?? "") está desconectado: \(app.name) toca na saída padrão até ele voltar")
